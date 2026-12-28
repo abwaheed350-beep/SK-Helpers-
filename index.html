@@ -2,7 +2,7 @@
 <style>*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:#f3f7f8;color:#0f2937}main{max-width:640px;margin:auto;padding:14px}
 .c{background:#fff;border:1px solid #dce5ea;border-radius:16px;padding:14px;margin:10px 0}input,select,textarea{width:100%;padding:11px;margin:5px 0;border:1px solid #cfdbe0;border-radius:10px;font:inherit}
 input[type=radio],input[type=checkbox]{width:auto;margin-right:8px}button{background:#2a9d8f;color:#fff;border:0;border-radius:10px;padding:10px 14px;font-weight:700;margin:4px 4px 4px 0}button.g{background:#e8eff1;color:#0f2937}button.r{background:#c9442d}
-label{display:block;margin:6px 0}.cover{height:190px;border-radius:22px;background:linear-gradient(135deg,#0f2937,#2a9d8f);display:grid;place-items:center}nav{display:flex;justify-content:space-between;align-items:center}.s{display:flex;gap:8px}.s .c{flex:1;text-align:center}</style>
+label{display:block;margin:6px 0}.cover{height:190px;border-radius:22px;background:linear-gradient(135deg,#0f2937,#2a9d8f);display:grid;place-items:center}nav{display:flex;justify-content:space-between;align-items:center}.s{display:flex;gap:8px}.s .c{flex:1;text-align:center}main{padding-bottom:90px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.grid .c{margin:0;text-align:center}.tabs{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fff;border-top:1px solid #dce5ea}.tabs button{flex:1;margin:0;padding:8px 0;background:#fff;color:#0f2937;font-size:11px}</style>
 <main id="m">Loading…</main>
 <script>
 const U='https://qxdjmmwxklieshrkrksp.supabase.co',K='sb_publishable_czSar4SaBs00MVeJTwnVsQ_Cl1M-q46',SITE='https://abwaheed350-beep.github.io/SK-Helpers-/';
@@ -19,7 +19,6 @@ const rpc=(f,a)=>api('/rest/v1/rpc/'+f,a||{});
 const run=f=>async(...a)=>{try{await f(...a)}catch(e){alert(e.message)}};
 const card=h=>`<div class="c">${h}</div>`;
 const btn=(t,fn,c='')=>`<button class="${c}" onclick="${fn}">${t}</button>`;
-const page=h=>{m.innerHTML=`<nav><b>SK Helpers Academy</b><span>${btn('Home','home()','g')}${btn('Sign out','out()','g')}</span></nav>`+h;scrollTo(0,0)};
 const logo='<svg width="130" viewBox="0 0 100 100"><path d="M50 5 90 20v30c0 24-18 38-40 45C28 88 10 74 10 50V20Z" fill="#fff"/><path d="M43 18h14v11h11v14H57v11H43V43H32V29h11Z" fill="#2a9d8f"/><text x="50" y="76" text-anchor="middle" font-size="20" font-weight="900" fill="#0f2937">SK</text></svg>';
 function login(){m.innerHTML=`<div class="cover">${logo}</div>`+card(`<input id="nm" placeholder="Full name (sign up only)"><input id="em" type="email" placeholder="Email"><input id="pw" type="password" placeholder="Password">${btn('Sign in','signin()')}${btn('Sign up','signup()')}${btn('Forgot password?','forgot()','g')}${window.Android?'':btn('Continue with Google','google()','g')}`)}
 const signin=run(async()=>{save(await api('/auth/v1/token?grant_type=password',{email:V('em'),password:V('pw')}));await start()});
@@ -27,16 +26,11 @@ const signup=run(async()=>{if(V('nm').length<2)throw Error('Enter your full name
 const forgot=run(async()=>{await api('/auth/v1/recover?redirect_to='+encodeURIComponent(SITE),{email:V('em')});alert('If the account exists, a reset email has been sent.')});
 const google=()=>location.href=U+'/auth/v1/authorize?provider=google&redirect_to='+encodeURIComponent(SITE);
 const out=()=>{save(null);login()};
-async function start(){if(!S)return login();admin=await rpc('sk_admin');const q=localStorage.getItem('sk_q');if(q){localStorage.removeItem('sk_q');return openItem(q)}await home()}
-const home=run(async()=>{const list=await rpc('sk_home'),mine=await api('/rest/v1/sk_attempts?select=score,total&user_id=eq.'+(S.user?.id||JSON.parse(atob(S.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).sub));
- const avg=mine.length?Math.round(mine.reduce((a,x)=>a+(x.total?x.score/x.total:0),0)/mine.length*100):0;
- window.L=list;page(`<div class="s">${card(`<h2>${list.length}</h2>Classes`)}${card(`<h2>${mine.length}</h2>Attempts`)}${card(`<h2>${avg}%</h2>Average`)}</div>`
- +(admin?card(`<b>New class / group</b><input id="ct" placeholder="Title, e.g. Group A"><input id="cp" placeholder="Password (optional)"><textarea id="ce" placeholder="Allowed emails (optional, one per line)"></textarea>${btn('Create class','addClass()')}`):'')
- +list.map((c,i)=>card(`<b>${c.locked?'🔒 ':''}${esc(c.title)}</b><br>${btn('Open',`openClass(${i})`)}${admin?btn('Access',`access(${i})`,'g')+btn('Delete',`del('sk_classes','${c.id}')`,'r'):''}`)).join(''))});
-const addClass=run(async()=>{if(!V('ct'))throw Error('Enter a title');await api('/rest/v1/sk_classes',{title:V('ct'),password:V('cp'),emails:V('ce')});await home()});
+async function start(){if(!S)return login();admin=await rpc('sk_admin');const q=localStorage.getItem('sk_q');if(q){localStorage.removeItem('sk_q');return openItem(q)}await classes()}
+const addClass=run(async()=>{if(!V('ct'))throw Error('Enter a title');await api('/rest/v1/sk_classes',{title:V('ct'),password:V('cp'),emails:V('ce')});await classes()});
 const access=run(async i=>{const c=(await api('/rest/v1/sk_classes?id=eq.'+L[i].id))[0];page(card(`<b>${esc(c.title)}</b><input id="cp" placeholder="Password (empty = none)" value="${esc(c.password)}"><textarea id="ce" rows="8" placeholder="Allowed emails (empty = everyone)">${esc(c.emails)}</textarea>${btn('Save',`setAccess('${c.id}')`)}`))});
-const setAccess=run(async id=>{await api('/rest/v1/sk_members?class_id=eq.'+id,null,'DELETE');await api('/rest/v1/sk_classes?id=eq.'+id,{password:V('cp'),emails:V('ce')},'PATCH');await home()});
-const del=run(async(t,id)=>{if(!confirm('Delete permanently?'))return;await api(`/rest/v1/${t}?id=eq.${id}`,null,'DELETE');await home()});
+const setAccess=run(async id=>{await api('/rest/v1/sk_members?class_id=eq.'+id,null,'DELETE');await api('/rest/v1/sk_classes?id=eq.'+id,{password:V('cp'),emails:V('ce')},'PATCH');await classes()});
+const del=run(async(t,id)=>{if(!confirm('Delete permanently?'))return;await api(`/rest/v1/${t}?id=eq.${id}`,null,'DELETE');await classes()});
 const openClass=run(async i=>{const c=L[i];if(!c.open){if(!c.needpw)throw Error('Your email is not on the access list.');const p=prompt('Class password');if(p===null)return;if(!await rpc('sk_join',{c:c.id,pw:p}))throw Error('Wrong password, or your email is not allowed.')}cls=c;await showClass()});
 async function showClass(){const l=await rpc('sk_list',{c:cls.id});page(`<h3>${esc(cls.title)}</h3>`+(admin?btn('+ Quiz','edit()')+btn('+ Lesson','lesson()'):'')
  +l.map(x=>card(`<b>${x.kind==='quiz'?'📝':'📘'} ${esc(x.title)}</b>${x.published?'':' (draft)'}<br>${btn('Open',`openItem('${x.id}')`)}${admin?(x.kind==='quiz'?btn('Edit',`edit('${x.id}')`,'g')+btn('Results',`results('${x.id}')`,'g')+btn('Share',`share('${x.id}')`,'g'):'')+btn('Delete',`del('sk_items','${x.id}')`,'r'):''}`)).join('')||card('Nothing here yet.'))}
@@ -68,6 +62,31 @@ const openItem=run(async id=>{clearInterval(timer);Q=await rpc('sk_open',{i:id})
 const submit=run(async auto=>{const f=new FormData($('f')),a={};for(const [i,q] of Q.data.qs.entries()){if(q.type==='section')continue;const v=f.getAll('q'+i).filter(x=>x!=='');if(v.length)a[i]=['short','paragraph'].includes(q.type)?v[0]:v.map(Number);else if(q.required&&!auto)throw Error('Please answer all required questions')}
  const r=await rpc('sk_submit',{i:Q.id,ans:a});clearInterval(timer);page(card(`<h3>${esc(r.msg)}</h3>${r.score!=null?`<h2>${r.score} / ${r.total}</h2>`:''}`)+r.review.map(x=>card(`${x.ok?'✅':'❌'} ${esc(x.q)}<br><small>Correct: ${esc(x.correct)}</small>`)).join(''))});
 const results=run(async id=>{const r=await api('/rest/v1/sk_attempts?order=created_at.desc&item_id=eq.'+id);page(`<h3>${r.length} response(s)</h3>`+r.map(x=>card(`${esc(x.email)}<br><b>${x.score} / ${x.total}</b> · ${new Date(x.created_at).toLocaleString()}`)).join(''))});
+const TABS=[['home','🏠','Home'],['classes','👥','Classes'],['quizzes','📝','Quizzes'],['lessons','📘','Lessons'],['resultsTab','📊','Results'],['profile','👤','Profile']];
+const me=()=>JSON.parse(atob(S.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));
+/* every item this user may see */
+async function items(kind){const cs=(await rpc('sk_home')).filter(c=>c.open),all=await Promise.all(cs.map(async c=>(await rpc('sk_list',{c:c.id})).map(x=>({...x,c}))));return all.flat().filter(x=>x.kind===kind)}
+const tile=(n,t,go)=>`<div class="c" onclick="${go}()"><h2>${n}</h2>${t}</div>`;
+var home=run(async()=>{const [cs,qs,ls,at]=await Promise.all([rpc('sk_home'),items('quiz'),items('lesson'),api('/rest/v1/sk_attempts?select=score,total&user_id=eq.'+me().sub)]);
+ const avg=at.length?Math.round(at.reduce((a,x)=>a+(x.total?x.score/x.total:0),0)/at.length*100):0;
+ page(card(`<h3>Welcome, ${esc(me().user_metadata?.name||(admin?'Owner':'Student'))}</h3>`)+`<div class="grid">${tile(cs.length,'Classes','classes')}${tile(qs.length,'Quizzes','quizzes')}${tile(ls.length,'Lessons','lessons')}${tile(avg+'%','My average','resultsTab')}</div>`)});
+const classes=run(async()=>{const list=await rpc('sk_home');window.L=list;
+ page('<h3>Classes</h3>'+(admin?card(`<b>New class / group</b><input id="ct" placeholder="Title, e.g. Group A"><input id="cp" placeholder="Password (optional)"><textarea id="ce" placeholder="Allowed emails (optional, one per line)"></textarea>${btn('Create class','addClass()')}`):'')
+ +list.map((c,i)=>card(`<b>${c.locked?'🔒 ':''}${esc(c.title)}</b><br>${btn('Open',`openClass(${i})`)}${admin?btn('Access',`access(${i})`,'g')+btn('Delete',`del('sk_classes','${c.id}')`,'r'):''}`)).join(''))});
+async function listTab(kind,title){const [l,cs]=await Promise.all([items(kind),rpc('sk_home')]);window.L=cs;
+ page(`<h3>${title}</h3>`+(admin?card(cs.length?`Class<select id="pick">${cs.map(c=>`<option value="${c.id}">${esc(c.title)}</option>`).join('')}</select>${btn('+ New '+kind,`newIn('${kind}')`)}${kind==='quiz'?btn('Import old quizzes','importOld()','g'):''}`:'Create a class first.'):'')
+ +(l.map(x=>card(`<b>${esc(x.title)}</b>${x.published?'':' (draft)'}<br><small>${esc(x.c.title)}</small><br>${btn('Open',`openItem('${x.id}')`)}${admin?(kind==='quiz'?btn('Edit',`edit('${x.id}')`,'g')+btn('Results',`results('${x.id}')`,'g')+btn('Share',`share('${x.id}')`,'g'):'')+btn('Delete',`del('sk_items','${x.id}')`,'r'):''}`)).join('')||card('Nothing here yet.')))}
+const quizzes=run(()=>listTab('quiz','Quizzes')),lessons=run(()=>listTab('lesson','Lessons'));
+const newIn=run(async k=>{cls=L.find(c=>c.id===V('pick'));k==='quiz'?await edit():lesson()});
+const importOld=run(async()=>{const old=JSON.parse(localStorage.getItem('sk_helpers_platform_v2')||window.Android?.take?.()||'null');if(!old?.quizzes?.length)throw Error('No old quizzes were found on this device.');
+ if(!confirm(`Import ${old.quizzes.length} old quiz(zes) as drafts?`))return;
+ await api('/rest/v1/sk_items',old.quizzes.map(q=>({class_id:V('pick'),kind:'quiz',title:q.title||'Untitled',published:false,data:{score:true,minutes:q.durationMin||0,message:q.confirmationMessage||'Your response has been recorded.',
+ qs:(q.questions||[]).map(x=>({type:['checkbox','dropdown','paragraph'].includes(x.type)?x.type:x.options?.length?'mcq':'short',text:x.prompt||'',options:x.options||[],correct:x.options?.length?[x.correctIdx||0]:[],marks:x.marks||1}))}})));await quizzes()});
+const resultsTab=run(async()=>{const [r,qs]=await Promise.all([api('/rest/v1/sk_attempts?order=created_at.desc&limit=200'),items('quiz')]);const t=Object.fromEntries(qs.map(q=>[q.id,q.title]));
+ page('<h3>Results</h3>'+(r.map(x=>card(`<b>${esc(t[x.item_id]||'Quiz')}</b><br>${admin?esc(x.email)+'<br>':''}${x.score} / ${x.total} · ${new Date(x.created_at).toLocaleString()}`)).join('')||card('No results yet.')))});
+function profile(){page('<h3>Profile</h3>'+card(`<b>${esc(me().email)}</b><br>${admin?'Owner':'Student'}<input id="np" type="password" placeholder="New password">${btn('Change password','newPass()')}${btn('Sign out','out()','g')}`))}
+const newPass=run(async()=>{if(V('np').length<6)throw Error('Use at least 6 characters');await api('/auth/v1/user',{password:V('np')},'PUT');alert('Password changed')});
+function page(h){m.innerHTML='<nav><b>SK Helpers Academy</b></nav>'+h+`<div class="tabs">${TABS.map(([f,i,t])=>`<button onclick="${f}()">${i}<br>${t}</button>`).join('')}</div>`;scrollTo(0,0)}
 (async()=>{const h=new URLSearchParams(location.hash.slice(1)),q=location.hash.match(/^#quiz-([\w-]+)/);if(q)localStorage.setItem('sk_q',q[1]);
  if(h.get('access_token')){save({access_token:h.get('access_token'),refresh_token:h.get('refresh_token')});if(h.get('type')==='recovery'){const p=prompt('Enter a new password (6+ characters)');if(p)await api('/auth/v1/user',{password:p},'PUT').catch(e=>alert(e.message))}}
  history.replaceState(null,'',location.pathname);try{await start()}catch(e){login();alert(e.message)}})();
