@@ -158,7 +158,7 @@
 const DB_KEY = 'sk_helpers_platform_v2_v2';
 
 
-const GOOGLE_CLIENT_ID=''; // Google Cloud OAuth Client ID yahan likhein
+const GOOGLE_CLIENT_ID=''; // Google Cloud OAuth Client ID goes here
 function googleLogin(){
   if(!GOOGLE_CLIENT_ID) return showAuthErr('Google login is not set up yet.');
   if(!window.google) return showAuthErr('Google could not load. Check internet.');
@@ -717,7 +717,7 @@ function renderStudentDashboard(el) {
           <h1 class="text-xl sm:text-2xl font-extrabold text-[#0F2937] tracking-tight">Welcome Back, ${esc(currentUser.name)}!</h1>
           <p class="text-xs sm:text-sm text-[#6B8190]">Continue your learning journey with ${esc(db.settings.siteName)}.</p>
         </div>
-        <span class="text-[11px] font-semibold px-3 py-1 rounded-full bg-[#FEF7E0] text-[#9A6F00]">Sample content loaded • Editable in Admin Portal</span>
+        <span class="text-[11px] font-semibold px-3 py-1 rounded-full bg-[#FEF7E0] text-[#9A6F00]"></span>
       </div>
 
       <!-- Wide Educational Banner -->
@@ -2001,16 +2001,16 @@ const okDrive=u=>/^https:\/\/(drive|docs)\.google\.com\//.test(u||'');
 const pack=async o=>b64(await pipe(new TextEncoder().encode(JSON.stringify(o)),CompressionStream));
 const unpack=async s=>JSON.parse(new TextDecoder().decode(await pipe(Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0)),DecompressionStream)));
 const base=()=>location.href.split('#')[0];
-const showLink=link=>openModal(`<div class="p-5 space-y-3"><h3 class="font-bold">Share link</h3>${location.protocol==='file:'?'<p class="text-sm text-red-600">Pehle file GitHub/website par upload karein; local link students ke liye nahi chalega.</p>':''}<textarea id="shareLink" readonly rows="4" class="${T}">${esc(link)}</textarea><button class="${B} w-full" onclick="sendText(document.getElementById('shareLink').value)">Copy / Share</button></div>`);
+const showLink=link=>openModal(`<div class="p-5 space-y-3"><h3 class="font-bold">Share link</h3>${location.protocol==='file:'?'<p class="text-sm text-red-600">Upload this file to your website first; a local link will not work for students.</p>':''}<textarea id="shareLink" readonly rows="4" class="${T}">${esc(link)}</textarea><button class="${B} w-full" onclick="sendText(document.getElementById('shareLink').value)">Copy / Share</button></div>`);
 
 window.shareQuiz=async(id,isTest)=>{
   let q;
   if(isTest){const t=db.practiceTests.find(x=>x.id===id);q={id:t.id,title:t.title,description:t.instructions,durationMin:t.durationMin,neg:t.negativeMarking,questions:t.questionIds.map(i=>db.questionBank.find(x=>x.id===i)).filter(Boolean)};}
   else q=db.quizzes.find(x=>x.id===id);
-  if(!q) return toast('Pehle quiz save karein');
+  if(!q) return toast('Save the quiz first');
   q=JSON.parse(JSON.stringify(q));
   for(const x of [q,...q.questions]) for(const k of ['image','endImage']) if(x[k]) x[k]=await shrink(x[k],400,.6);
-  if(q.restrictEmails){const list=emails(q.allowedEmails);if(!list.length)return toast('Allowed emails likhein ya restriction band karein');q.allowed=await Promise.all(list.map(e=>hash(q.id+e)));}
+  if(q.restrictEmails){const list=emails(q.allowedEmails);if(!list.length)return toast('Add allowed emails or turn off restriction');q.allowed=await Promise.all(list.map(e=>hash(q.id+e)));}
   delete q.allowedEmails;
   showLink(base()+'#quiz='+await pack(q));
 };
@@ -2082,9 +2082,9 @@ window.renderAdminCreateQuiz=el=>{create0(el);
   if(quizBuilderTab!=='settings')return;
   el.insertAdjacentHTML('beforeend',`<div class="max-w-3xl mx-auto ${C} mb-24">${gfSettingToggle('Restrict to allowed emails','Off: anyone with the link can attempt','restrictEmails')}
   <textarea rows="3" class="${T}" placeholder="a@gmail.com, b@gmail.com" oninput="draftQuiz.allowedEmails=this.value">${esc(draftQuiz.allowedEmails||'')}</textarea>
-  <div class="text-sm font-semibold">Responses Google Sheet me (Apps Script URL)</div><input class="${T}" placeholder="https://script.google.com/macros/s/.../exec" value="${esc(draftQuiz.responseUrl||'')}" oninput="draftQuiz.responseUrl=this.value.trim()">
+  <div class="text-sm font-semibold">Send responses to Google Sheet (Apps Script URL)</div><input class="${T}" placeholder="https://script.google.com/macros/s/.../exec" value="${esc(draftQuiz.responseUrl||'')}" oninput="draftQuiz.responseUrl=this.value.trim()">
   <details class="text-xs"><summary>Setup: Sheet → Extensions → Apps Script → code paste → Deploy → Web app → Access: Anyone</summary><pre class="overflow-x-auto bg-[#F4F7F9] p-2 rounded-lg">${esc(script)}</pre></details>
-  <p class="text-xs">Settings badalne ke baad naya link share karein.</p></div>`);
+  <p class="text-xs">Share a new link after changing settings.</p></div>`);
 };
 
 const manage0=renderAdminManageTests;
@@ -2092,10 +2092,10 @@ window.renderAdminManageTests=el=>{manage0(el);
   const f=db.driveFiles||[];
   el.insertAdjacentHTML('beforeend',`<div class="${C} mt-4"><div class="font-bold text-sm">Share practice tests</div>${db.practiceTests.map(t=>`<button class="${B} mr-2" onclick="shareQuiz('${t.id}',true)">🔗 ${esc(t.title)}</button>`).join('')}
   <div class="font-bold text-sm">Drive files</div>${f.map((x,i)=>`<div class="flex justify-between text-sm"><a target="_blank" rel="noopener" href="${esc(x.url)}">📄 ${esc(x.name)}</a><button class="text-red-600" onclick="db.driveFiles.splice(${i},1);saveDB();renderView()">Delete</button></div>`).join('')}<button class="${B}" id="fShare">🔗 Share all files</button></div>`);
-  $('fShare').onclick=async()=>f.length?showLink(base()+'#files='+await pack(f)):toast('Pehle file add karein');
+  $('fShare').onclick=async()=>f.length?showLink(base()+'#files='+await pack(f)):toast('Add a file first');
 };
 
-window.addDrive=()=>{const name=$('dName').value.trim(),url=$('dUrl').value.trim();if(!name||!okDrive(url))return toast('Naam aur sahi Google Drive link likhein');(db.driveFiles=db.driveFiles||[]).unshift({name,url});saveDB();toast('Published');navTo('a_manage_tests');};
+window.addDrive=()=>{const name=$('dName').value.trim(),url=$('dUrl').value.trim();if(!name||!okDrive(url))return toast('Enter a name and a valid Google Drive link');(db.driveFiles=db.driveFiles||[]).unshift({name,url});saveDB();toast('Published');navTo('a_manage_tests');};
 window.importPT=()=>{let n=0;
   for(const block of $('ptImport').value.split(/\n\s*\n+/)){
     let prompt=[],options=[],ans='',explanation='';
@@ -2111,16 +2111,84 @@ window.importPT=()=>{let n=0;
     box?.insertAdjacentHTML('beforeend',`<label class="flex gap-2 text-xs"><input type="checkbox" class="pt-q-chk" value="${db.questionBank.at(-1).id}" checked>${esc(prompt.join(' '))}</label>`);
   }
   saveDB();const total=$('ptImport').value.split(/\n\s*\n+/).filter(x=>x.trim()).length;
-  toast(n+' MCQs imported'+(total>n?', '+(total-n)+' skipped (answer/options check karein)':''));if(n)$('ptImport').value='';
+  toast(n+' MCQs imported'+(total>n?', '+(total-n)+' skipped (check answer and options)':''));if(n)$('ptImport').value='';
 };
 const ct0=renderAdminCreateTest;
 window.renderAdminCreateTest=el=>{ct0(el);
-  el.insertAdjacentHTML('beforeend',`<div class="max-w-2xl mt-4 space-y-4"><div class="${C}"><div class="font-bold text-sm">Auto import MCQs</div><textarea id="ptImport" rows="7" class="${T}" placeholder="Q1. Normal body temperature?&#10;A) 35°C&#10;B) 37°C&#10;Answer: B&#10;&#10;(har question ke beech ek khali line)"></textarea><button class="${B}" onclick="importPT()">Import</button></div>
-  <div class="${C}"><div class="font-bold text-sm">Google Drive file publish karein</div><input id="dName" class="${T}" placeholder="File ka naam"><input id="dUrl" class="${T}" placeholder="Drive link (Anyone with the link)"><button class="${B}" onclick="addDrive()">Publish</button></div></div>`);
+  el.insertAdjacentHTML('beforeend',`<div class="max-w-2xl mt-4 space-y-4"><div class="${C}"><div class="font-bold text-sm">Auto import MCQs</div><textarea id="ptImport" rows="7" class="${T}" placeholder="Q1. Normal body temperature?&#10;A) 35°C&#10;B) 37°C&#10;Answer: B&#10;&#10;(leave a blank line between questions)"></textarea><button class="${B}" onclick="importPT()">Import</button></div>
+  <div class="${C}"><div class="font-bold text-sm">Publish a Google Drive file</div><input id="dName" class="${T}" placeholder="File name"><input id="dUrl" class="${T}" placeholder="Drive link (Anyone with the link)"><button class="${B}" onclick="addDrive()">Publish</button></div></div>`);
 };
 const sp0=renderStudentPractice;
 window.renderStudentPractice=el=>{sp0(el);const f=db.driveFiles||[];
   if(f.length)el.insertAdjacentHTML('beforeend',`<div class="${C} mt-4"><div class="font-bold text-sm">Study files</div>${f.map(x=>`<a class="block text-sm font-semibold" target="_blank" rel="noopener" href="${esc(x.url)}">📄 ${esc(x.name)}</a>`).join('')}</div>`);};
+})();
+</script>
+<style>#portalSwitchBtn,[onclick*="switchRolePreview"]{display:none!important}</style>
+<script>
+(()=>{
+const I='rounded-xl border border-[#DCE5EA] px-3 py-2 text-xs w-full',B='px-4 py-2 rounded-xl bg-[#2A9D8F] text-white text-xs font-bold',C='bg-white rounded-2xl border border-[#E5ECEF] p-5 space-y-3';
+const $=i=>document.getElementById(i),hex=v=>/^#[0-9a-f]{6}$/i.test(v||'')?v:'';
+// Resources (Drive link / image / note) in every section
+let pic='';
+const items=()=>db.res||(db.res=[]);
+const list=(a,admin)=>a.map(r=>`<div class="border border-[#EEF3F5] rounded-xl p-3 text-sm space-y-1">${r.url?`<a class="font-bold text-[#1E7A6E]" target="_blank" rel="noopener" href="${esc(r.url)}">📄 ${esc(r.name)}</a>`:`<b>${esc(r.name)}</b>`}<p class="text-xs">${esc(r.note||'')}</p>${r.img?`<img src="${r.img}" class="max-h-48 rounded-lg">`:''}${admin?`<button class="text-xs text-red-600" onclick="delRes('${r.id}')">Delete</button>`:''}</div>`).join('');
+window.delRes=id=>{db.res=items().filter(r=>r.id!==id);saveDB();renderView();};
+window.resPic=()=>pickImage(d=>{pic=d;$('rPic').textContent='Image selected ✓';});
+window.addRes=()=>{const name=$('rName').value.trim(),url=$('rUrl').value.trim();
+  if(!name)return toast('Enter a name');
+  if(url&&!/^https:\/\/(drive|docs)\.google\.com\//.test(url))return toast('Enter a valid Google Drive link');
+  items().unshift({id:uid('r'),sec:activeView,name,url,note:$('rNote').value.trim(),img:pic});pic='';saveDB();toast('Published');renderView();};
+window.shareRes=async()=>{const f=items().filter(r=>r.url).map(r=>({name:r.name,url:r.url}));if(!f.length)return toast('Add a Drive link first');
+  const link=location.href.split('#')[0]+'#files='+b64(await pipe(new TextEncoder().encode(JSON.stringify(f)),CompressionStream));
+  openModal(`<div class="p-5 space-y-3"><h3 class="font-bold">Share Drive files</h3><textarea id="shareLink" readonly rows="4" class="${I}">${esc(link)}</textarea><button class="${B}" onclick="sendText($v())">Copy / Share</button></div>`);};
+window.$v=()=>$('shareLink').value;
+const MAP={s_dashboard:['a_overview'],s_courses:['a_courses','a_subjects','a_chapters'],s_quizzes:['a_manage_quizzes','a_create_quiz'],s_practice:['a_qbank','a_create_test','a_manage_tests']};
+const view0=renderView;
+window.renderView=()=>{view0();const el=$('portalMain');pic='';
+  if(MAP[activeView]){const a=items().filter(r=>MAP[activeView].includes(r.sec));if(a.length)el.insertAdjacentHTML('beforeend',`<div class="${C} mt-4"><h3 class="font-bold text-sm">Study material</h3>${list(a)}</div>`);}
+  else if(/^a_(overview|courses|subjects|chapters|qbank|create_quiz|manage_quizzes|create_test|manage_tests|announcements)$/.test(activeView))
+    el.insertAdjacentHTML('beforeend',`<div class="${C} mt-4 mb-24"><h3 class="font-bold text-sm">Add Drive link, image or note</h3><input id="rName" class="${I}" placeholder="Name"><input id="rUrl" class="${I}" placeholder="Google Drive link (optional)"><textarea id="rNote" class="${I}" placeholder="Description (optional)"></textarea><div class="flex flex-wrap gap-2"><button id="rPic" class="${I}" style="width:auto" onclick="resPic()">🖼 Import image</button><button class="${B}" onclick="addRes()">Publish</button><button class="${B}" onclick="shareRes()">🔗 Share Drive files</button></div>${list(items().filter(r=>r.sec===activeView),true)}</div>`);
+};
+// Quiz builder: subject, chapter, background, question images
+const create0=renderAdminCreateQuiz;
+window.renderAdminCreateQuiz=el=>{create0(el);
+  const t=el.querySelector('textarea[placeholder^="Form description"]');
+  t?.insertAdjacentHTML('beforebegin',`<div class="grid grid-cols-2 gap-2"><input class="${I}" placeholder="Subject" value="${esc(draftQuiz.subjectText||'')}" oninput="draftQuiz.subjectText=this.value"><input class="${I}" placeholder="Chapter" value="${esc(draftQuiz.chapterText||'')}" oninput="draftQuiz.chapterText=this.value"></div>`);
+  t?.insertAdjacentHTML('afterend',`<label class="text-xs font-semibold flex items-center gap-2">Background <input type="color" value="${hex(draftQuiz.bg)||'#e6f5f3'}" oninput="draftQuiz.bg=this.value"></label>`);
+  el.querySelectorAll('input[oninput$=".prompt=this.value"][placeholder^="Question "]').forEach(inp=>{const i=+inp.getAttribute('oninput').match(/\[(\d+)\]/)[1],q=draftQuiz.questions[i];
+    inp.parentElement.insertAdjacentHTML('afterend',`<div><button class="text-xs font-bold text-[#2A9D8F]" onclick="pickImage(d=>{draftQuiz.questions[${i}].image=d;renderView()})">🖼 ${q.image?'Change':'Add'} image</button>${q.image?` <button class="text-xs text-red-600" onclick="delete draftQuiz.questions[${i}].image;renderView()">Remove</button><img src="${q.image}" class="max-h-40 rounded-lg">`:''}</div>`);});
+};
+const card0=infoCard;
+window.infoCard=(q,i)=>q.type!=='section'?card0(q,i):card0(q,i).replace('<textarea',`<input class="w-full border-b p-2 text-sm" placeholder="Subject" value="${esc(q.subject||'')}" oninput="draftQuiz.questions[${i}].subject=this.value"/><textarea`);
+const view1=infoView;
+window.infoView=x=>(x.subject?`<div class="text-xs font-bold text-[#1E7A6E]">Subject: ${esc(x.subject)}</div>`:'')+view1(x);
+const run0=renderRunnerModal;
+window.renderRunnerModal=()=>{run0();const s=runner.set,root=$('modalBox').firstElementChild;
+  if(hex(s.bg))root.style.background=s.bg;
+  const sub=[s.subjectText,s.chapterText].filter(Boolean).join(' • ');
+  if(sub)root.querySelector('h2')?.insertAdjacentHTML('afterend',`<p class="text-sm font-semibold">${esc(sub)}</p>`);};
+// Share: public or restricted
+const share0=shareQuiz;
+window.shareQuiz=(id,isTest)=>{if(isTest)return share0(id,true);const q=db.quizzes.find(x=>x.id===id);if(!q)return toast('Save the quiz first');
+  openModal(`<div class="p-5 space-y-3"><h3 class="font-bold">Who can attempt?</h3><button id="sPub" class="${B} w-full">🌐 Public – anyone with the link</button><textarea id="sMail" rows="3" class="${I}" placeholder="Allowed emails, comma separated">${esc(q.allowedEmails||'')}</textarea><button id="sRes" class="${B} w-full">🔒 Restricted – only these emails</button></div>`);
+  const go=r=>{q.restrictEmails=r;if(r)q.allowedEmails=$('sMail').value;saveDB();share0(id);};
+  $('sPub').onclick=()=>go(false);$('sRes').onclick=()=>$('sMail').value.includes('@')?go(true):toast('Enter at least one email');};
+// Print to PDF
+const print=html=>{const f=document.createElement('iframe');f.style.cssText='position:fixed;width:0;height:0;border:0';f.onload=()=>{f.contentWindow.print();setTimeout(()=>f.remove(),60000);};f.srcdoc=`<style>body{font-family:sans-serif}table{border-collapse:collapse;width:100%;font-size:11px}td,th{border:1px solid #999;padding:4px;text-align:left}</style>${html}`;document.body.appendChild(f);};
+// Result card
+const res0=showAttemptResultModal;
+window.showAttemptResultModal=id=>{res0(id);const a=db.attempts.find(x=>x.id===id),s=db.quizzes.find(q=>q.id===a.itemId)||{};
+  if(currentUser.role!=='admin'&&(a.released===false||s.isQuiz===false))return;
+  $('modalBox').firstElementChild.insertAdjacentHTML('afterbegin',`<div class="rounded-2xl overflow-hidden bg-white border text-center"><div id="rcard"><div style="background:#0F2937;color:#fff;padding:14px"><b>RESULT CARD</b><div style="font-size:12px">${esc(a.itemTitle)}</div></div><div style="padding:16px"><div style="font-weight:700">${esc(a.studentName)}</div><div style="font-size:36px;font-weight:800;color:${a.passed?'#15803d':'#b91c1c'}">${a.obtainedMarks} / ${a.totalMarks}</div><div>${a.percentage}% • ${a.passed?'PASSED':'NOT PASSED'}</div><div style="font-size:12px;margin-top:8px">Correct ${a.correctCount} • Wrong ${a.incorrectCount} • Skipped ${a.unansweredCount}<br>${new Date(a.submittedAt).toLocaleString('en-IN')}</div></div></div><button id="rPdf" class="${B} mb-3">Download PDF</button></div>`);
+  $('rPdf').onclick=()=>print($('rcard').innerHTML);};
+// Export responses
+const rows=id=>{const q=db.quizzes.find(x=>x.id===id),qs=q.questions.filter(isQ);
+  return [['Timestamp','Name','Email','Score','Total','Percent',...qs.map(x=>x.prompt)],...db.attempts.filter(a=>a.itemId===id).map(a=>[new Date(a.submittedAt).toLocaleString('en-IN'),a.studentName,a.email||'',a.obtainedMarks,a.totalMarks,a.percentage,...qs.map(x=>a.details.find(d=>d.prompt===x.prompt)?.selected||'')])];};
+window.expCSV=id=>{const t=rows(id).map(r=>r.map(v=>{v=String(v);if(/^[=+\-@]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"';}).join(',')).join('\r\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+t],{type:'text/csv'}));a.download='responses.csv';a.click();};
+window.expPDF=id=>print('<h3>Responses</h3><table>'+rows(id).map(r=>'<tr>'+r.map(v=>`<td>${esc(v)}</td>`).join('')+'</tr>').join('')+'</table>');
+const mq0=renderAdminManageQuizzes;
+window.renderAdminManageQuizzes=el=>{mq0(el);el.insertAdjacentHTML('beforeend',`<div class="${C} mt-4"><h3 class="font-bold text-sm">Share and export</h3>${db.quizzes.map(q=>`<div class="flex flex-wrap gap-2 items-center"><span class="text-sm flex-1">${esc(q.title)}</span><button class="${B}" onclick="shareQuiz('${q.id}')">Share</button><button class="${B}" onclick="expCSV('${q.id}')">Excel (CSV)</button><button class="${B}" onclick="expPDF('${q.id}')">PDF</button></div>`).join('')}</div>`);};
 })();
 </script>
 </body>
