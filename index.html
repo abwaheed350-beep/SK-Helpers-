@@ -2186,18 +2186,27 @@ async function student(code){
     if(t==='dropdown')return `<select name="${n}" class="${inp}"><option value="">Choose…</option>${o.map(([v,k])=>`<option value="${k}">${esc(v)}</option>`).join('')}</select>`;
     if(t==='paragraph')return `<textarea name="${n}" class="${inp}"></textarea>`;
     return `<input name="${n}" type="${t==='date'?'date':t==='time'?'time':t==='rating'||t==='linear_scale'?'number':'text'}" ${t==='rating'||t==='linear_scale'?'min="1" max="5" placeholder="1–5"':''} class="${inp}">`;};
-  box.innerHTML=card(`<b class="text-lg">${esc(q.title)}</b><p class="text-sm">${esc(q.description||'')}</p><input id="nm" class="${inp}" placeholder="Your full name"><button id="go" class="${btn}">Start${q.durationMin?' · '+q.durationMin+' min':''}</button>`);
+  box.innerHTML=card(`<b class="text-lg">${esc(q.title)}</b><p class="text-sm">${esc(q.description||'')}</p><input id="nm" class="${inp}" placeholder="Your full name">${q.collectEmail?`<input id="em" type="email" class="${inp}" placeholder="Your email">`:''}<button id="go" class="${btn}">Start${q.durationMin?' · '+q.durationMin+' min':''}</button>`);
   document.getElementById('go').onclick=()=>{
     const name=document.getElementById('nm').value.trim();if(name.length<2)return toast('Enter your name');
-    box.innerHTML=`<div id="tm" class="sticky top-0 bg-white p-2 text-right font-bold text-[#C9442D]"></div><form id="f" class="space-y-3">${order.map((i,n)=>card(`<b class="text-sm">${n+1}. ${esc(q.questions[i].prompt)}</b>${field(q.questions[i],i)}`)).join('')}</form><button id="send" class="${btn} w-full">Submit</button>`;
-    let sent=false,timer;const end=Date.now()+q.durationMin*60000;
-    const submit=async auto=>{if(sent)return;const f=new FormData(document.getElementById('f')),ans={};
+    const email=(document.getElementById('em')||{}).value||'';if(q.collectEmail&&!/.+@.+/.test(email))return toast('Enter your email');
+    box.innerHTML=`<div id="tm" class="sticky top-0 bg-white p-2 text-right font-bold text-[#C9442D]"></div>${q.showProgressBar===false?'':'<progress id="pg" value="0" class="w-full"></progress>'}<form id="f" class="space-y-3">${order.map((i,n)=>card(`<b class="text-sm">${n+1}. ${esc(q.questions[i].prompt)}</b>${field(q.questions[i],i)}`)).join('')}</form><button id="send" class="${btn} w-full">Submit</button>`;
+    let sent=false,timer,key;
+    const form=document.getElementById('f'),bar=document.getElementById('pg');if(bar)form.oninput=()=>{const f=new FormData(form);bar.value=order.filter(i=>f.getAll('q'+i).some(Boolean)).length/order.length;};const end=Date.now()+q.durationMin*60000;
+    const submit=async auto=>{if(sent)return;const f=new FormData(form),ans={};if(email)ans._email=email.trim();if(key)ans._key=key;
       for(const i of order){const x=q.questions[i],t=x.type||'mcq',v=f.getAll('q'+i).filter(Boolean);
         if(v.length)ans[i]=t==='checkbox'?v.map(Number):t==='mcq'||t==='dropdown'?Number(v[0]):v[0];
         else if(x.required&&!auto)return toast('Please answer all required questions');}
       sent=true;
       try{const r=await api('/rest/v1/rpc/submit_quiz',{c:code,n:name,ans});clearInterval(timer);
-        box.innerHTML=card(`<b>${esc(r.msg||'Submitted')}</b>${r.hidden?'<p>The result will be shared later.</p>':`<div class="text-2xl font-extrabold">${r.score} / ${r.total}</div>`}`)+(r.review||[]).map(d=>card(`<b class="text-sm">${d.ok?'✅':'❌'} ${esc(d.q)}</b>${d.correct?`<p class="text-sm">Correct: ${esc(d.correct)}</p>`:''}<i class="text-xs">${esc(d.why||'')}</i>`)).join('');
+        const sendBtn=document.getElementById('send'),res=document.createElement('div');res.className='space-y-3';
+        form.style.display=sendBtn.style.display='none';document.getElementById('tm').textContent='';
+        res.innerHTML=card(`<b>${esc(r.msg||'Submitted')}</b>${r.hidden?'<p>The result will be shared later.</p>':r.score!=null?`<div class="text-2xl font-extrabold">${r.score} / ${r.total} · ${r.passed?'PASS':'FAIL'}</div>`:''}${r.count?`<p class="text-sm">Class average: ${r.avg??0}% (${r.count} responses)</p>`:''}`)
+          +(r.review||[]).map(d=>card(`<b class="text-sm">${d.ok==null?'':d.ok?'✅':'❌'} ${esc(d.q)}</b>${d.marks!=null?`<p class="text-xs">${d.marks} marks</p>`:''}${d.correct?`<p class="text-sm">Correct: ${esc(d.correct)}</p>`:''}<i class="text-xs">${esc(d.why||'')}</i>`)).join('');
+        const add=(t,fn)=>{const x=document.createElement('button');x.className=btn+' w-full';x.textContent=t;x.onclick=fn;res.appendChild(x);};
+        if(r.key)add('Edit response',()=>{key=r.key;sent=false;res.remove();form.style.display=sendBtn.style.display='';});
+        if(q.showSubmitAnotherLink!==false&&q.allowMultipleAttempts!==false)add('Submit another response',()=>location.reload());
+        box.appendChild(res);
       }catch(e){sent=false;fail(e);}};
     document.getElementById('send').onclick=()=>submit(false);
     if(q.durationMin)timer=setInterval(()=>{const s=Math.ceil((end-Date.now())/1000);document.getElementById('tm')&&(document.getElementById('tm').textContent=fmtSec(s));if(s<=0){clearInterval(timer);submit(true);}},500);
@@ -2205,6 +2214,9 @@ async function student(code){
 }
 const route=()=>{const m=location.hash.match(/^#quiz-([\w-]+)$/);if(m)student(m[1]);};
 addEventListener('DOMContentLoaded',route);addEventListener('hashchange',()=>location.reload());
+
+/* app: bring data saved inside the old APK */
+if(window.Android&&Android.take){const d=Android.take();if(d&&!localStorage.getItem('sk_migrated')){localStorage.setItem(DB_KEY,d);localStorage.setItem('sk_migrated','1');location.reload();}}
 
 /* ---------- owner: share links and online results ---------- */
 function signIn(then){
@@ -2215,14 +2227,14 @@ const need=f=>token?f():signIn(f);
 window.skShare=id=>need(async()=>{try{
   const q=db.quizzes.find(x=>x.id===id);if(!q.published)return toast('Publish the quiz first');
   await api('/rest/v1/quizzes?on_conflict=code',{code:id,data:q},{Prefer:'resolution=merge-duplicates,return=minimal'});
-  if(!/^https?:/.test(location.protocol))return toast('Saved online. Open the website to copy the link.');
-  const link=location.origin+location.pathname+'#quiz-'+id;
+  const base=/^https?:/.test(location.protocol)?location.origin+location.pathname:'https://abwaheed350-beep.github.io/SK-Helpers-/';
+  const link=base+'#quiz-'+id;
   openModal(`<div class="p-5 space-y-3"><b>Share this quiz link</b><input readonly value="${link}" onfocus="this.select()" class="${inp}"><button id="sh" class="${btn}">Share / Copy</button></div>`);
-  document.getElementById('sh').onclick=()=>navigator.share?navigator.share({title:q.title,url:link}):navigator.clipboard.writeText(link).then(()=>toast('Copied'));
+  document.getElementById('sh').onclick=()=>window.Android?Android.share(link):navigator.share?navigator.share({title:q.title,url:link}):navigator.clipboard.writeText(link).then(()=>toast('Copied'));
 }catch(e){fail(e);}});
 window.skResults=id=>need(async()=>{try{
-  const r=await api('/rest/v1/results?select=name,score,total,created_at&order=created_at.desc&code=eq.'+encodeURIComponent(id));
-  openModal(`<div class="p-5 space-y-2 text-sm"><b>${r.length} online response(s)</b>${r.map(x=>`<div class="flex justify-between border-b py-1"><span>${esc(x.name)}</span><b>${x.score}/${x.total}</b></div>`).join('')}<button onclick="closeModal()" class="${btn}">Close</button></div>`);
+  const r=await api('/rest/v1/results?select=name,score,total,answers,created_at&order=created_at.desc&code=eq.'+encodeURIComponent(id));
+  openModal(`<div class="p-5 space-y-2 text-sm"><b>${r.length} online response(s)</b>${r.map(x=>`<div class="flex justify-between border-b py-1"><span>${esc(x.name)} ${esc((x.answers||{})._email||'')}</span><b>${x.score}/${x.total}</b></div>`).join('')}<button onclick="closeModal()" class="${btn}">Close</button></div>`);
 }catch(e){fail(e);}});
 const mq=renderAdminManageQuizzes;renderAdminManageQuizzes=function(el){mq(el);
   el.insertAdjacentHTML('beforeend',`<div class="mt-5 bg-white rounded-2xl border p-4 space-y-3"><b>Online quiz links</b>${db.quizzes.map(q=>`<div class="flex flex-wrap justify-between gap-2 border-t pt-2 text-sm"><span>${esc(q.title)}</span><span class="flex gap-2"><button onclick="skShare('${q.id}')" class="${btn}">Share link</button><button onclick="skResults('${q.id}')" class="px-3 py-2 rounded-xl border text-xs font-bold">Results</button></span></div>`).join('')}</div>`);};
