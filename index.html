@@ -2012,7 +2012,7 @@ window.shareQuiz=async(id,isTest)=>{
   for(const x of [q,...q.questions]) for(const k of ['image','endImage']) if(x[k]) x[k]=await shrink(x[k],400,.6);
   if(q.restrictEmails){const list=emails(q.allowedEmails);if(!list.length)return toast('Add allowed emails or turn off restriction');q.allowed=await Promise.all(list.map(e=>hash(q.id+e)));}
   delete q.allowedEmails;
-  showLink(base()+'#quiz='+await pack(q));
+  const long=base()+'#quiz='+await pack(q);showLink(window.shortLink?await shortLink(q,long):long);
 };
 
 const gEmail=()=>new Promise((ok,no)=>google.accounts.oauth2.initTokenClient({client_id:GOOGLE_CLIENT_ID,scope:'openid email',error_callback:no,callback:async t=>{const p=await(await fetch('https://www.googleapis.com/oauth2/v3/userinfo',{headers:{Authorization:'Bearer '+t.access_token}})).json();p.email_verified?ok(p.email.toLowerCase()):no();}}).requestAccessToken());
@@ -2354,6 +2354,39 @@ create policy "verified submit" on sk_responses for insert to authenticated
  with check (lower(data->>'email') = lower(auth.jwt()->>'email')
  and pg_column_size(data) < 200000);</textarea></div>`);
   $('vOn').onchange=e=>{db.verify=e.target.checked;saveDB();toast('Saved. Share a new link.');};};
+})();
+</script>
+<script>
+(()=>{
+const rpc=async(url,anon,fn,body)=>{const r=await fetch(url+'/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:anon,'Content-Type':'application/json'},body:JSON.stringify(body)});if(!r.ok)throw r.status;return r.json();};
+window.shortLink=async(q,long)=>{const c=db.cloud;if(!c){toast('Short link needs Online results setup');return long;}
+  try{db.short=db.short||{};const id=db.short[q.id]||(db.short[q.id]=Array.from(crypto.getRandomValues(new Uint8Array(5)),b=>b.toString(16).padStart(2,'0')).join(''));saveDB();
+    const [base,data]=long.split('#quiz=');
+    if(await rpc(c.url,c.anon,'sk_put',{p_pass:c.pass,p_id:id,p_data:data})!==true){toast('Teacher password does not match the SQL');return long;}
+    return base+'#s='+new URL(c.url).hostname.split('.')[0]+'~'+c.anon+'~'+id;
+  }catch(e){toast('Short link failed: run the short link SQL');return long;}};
+const openShort=async()=>{if(!location.hash.startsWith('#s='))return;
+  const [ref,anon,id]=location.hash.slice(3).split('~');
+  if(!/^[a-z0-9]+$/.test(ref)||!anon||!id)return toast('This link is incomplete');
+  try{const data=await rpc('https://'+ref+'.supabase.co',anon,'sk_link',{p_id:id});if(!data)return toast('This link was not found');
+    history.replaceState(history.state,'',location.pathname+location.search+'#quiz='+data);openSharedLink();
+  }catch(e){toast('Could not open the link. Check your internet.');}};
+window.addEventListener('load',openShort);window.addEventListener('hashchange',openShort);
+const sql=p=>`create table if not exists sk_links(id text primary key, data text not null);
+alter table sk_links enable row level security;
+create or replace function sk_put(p_pass text, p_id text, p_data text) returns boolean
+language plpgsql security definer set search_path=public as $$
+begin
+ if p_pass is distinct from '${p.replace(/'/g,"''")}' then return false; end if;
+ insert into sk_links values (p_id, p_data) on conflict (id) do update set data = excluded.data;
+ return true;
+end $$;
+create or replace function sk_link(p_id text) returns text
+language sql security definer set search_path=public as
+$$ select data from sk_links where id = p_id $$;`;
+const mq=renderAdminManageQuizzes;
+window.renderAdminManageQuizzes=el=>{mq(el);if(!db.cloud)return;
+  el.insertAdjacentHTML('afterbegin',`<div class="bg-white rounded-2xl border p-5 mb-4 space-y-2"><b class="text-sm">Short share links</b><p class="text-xs">Run this SQL once in Supabase:</p><textarea id="sSql" readonly rows="7" class="w-full border rounded-xl p-2 text-xs">${esc(sql(db.cloud.pass))}</textarea><button class="px-4 py-2 rounded-xl bg-[#2A9D8F] text-white text-xs font-bold" onclick="sendText(document.getElementById('sSql').value)">Copy SQL</button></div>`);};
 })();
 </script>
 </body>
