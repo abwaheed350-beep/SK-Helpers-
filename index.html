@@ -2191,5 +2191,71 @@ const mq0=renderAdminManageQuizzes;
 window.renderAdminManageQuizzes=el=>{mq0(el);el.insertAdjacentHTML('beforeend',`<div class="${C} mt-4"><h3 class="font-bold text-sm">Share and export</h3>${db.quizzes.map(q=>`<div class="flex flex-wrap gap-2 items-center"><span class="text-sm flex-1">${esc(q.title)}</span><button class="${B}" onclick="shareQuiz('${q.id}')">Share</button><button class="${B}" onclick="expCSV('${q.id}')">Excel (CSV)</button><button class="${B}" onclick="expPDF('${q.id}')">PDF</button></div>`).join('')}</div>`);};
 })();
 </script>
+<script>
+(()=>{
+const $=i=>document.getElementById(i),B='px-4 py-2 rounded-xl bg-[#2A9D8F] text-white text-xs font-bold';
+const open=()=>!$('modalOverlay').classList.contains('hidden');
+// Phone back button
+const arm=()=>{if(history.state?.sk!==1)history.pushState({sk:1},'');};
+let trail=[],exitAt=0;
+const om=openModal;window.openModal=(...a)=>{om(...a);arm();};
+const nt=navTo;window.navTo=v=>{const from=activeView;nt(v);if(activeView!==from){trail.push(from);arm();}};
+let inTest=false;
+const cm=closeModal;window.closeModal=()=>{inTest=false;cm();};
+const sub=submitQuizRunner;window.submitQuizRunner=()=>sub();
+window.addEventListener('popstate',()=>{
+  if(open()){
+    if(inTest){
+      if(runner.page>0){runner.page--;renderRunnerModal();}
+      else if(Date.now()-exitAt<2500)closeModal();
+      else{exitAt=Date.now();toast('Press back again to exit the test');}
+    }else closeModal();
+    arm();
+  }else if(trail.length){nt(trail.pop());arm();}
+  else history.back();
+});
+// One page per section
+const iv=infoView;window.infoView=x=>`<div>${iv(x)}</div>`;
+const run=renderRunnerModal;
+window.renderRunnerModal=()=>{
+  let p=0;const pages=runner.qs.map((q,i)=>{if(i&&(q.before||[]).some(x=>x.type==='section'))p++;return p;});
+  if(runner.idx)runner.page=pages[runner.idx];
+  run();inTest=true;runner.page=Math.min(runner.page||0,p);
+  if(!p)return;
+  const cur=runner.page,sec=[];
+  runner.qs.forEach((q,i)=>{const el=$('gfq'+i),nodes=[el];let n=el,m=el;
+    for(let k=0;k<(q.before||[]).length;k++){n=n.previousElementSibling;nodes.push(n);}
+    for(let k=0;k<(q.after||[]).length;k++){m=m.nextElementSibling;nodes.push(m);}
+    nodes.forEach(x=>x.style.display=pages[i]===cur?'':'none');
+    const s=(q.before||[]).find(x=>x.type==='section');if(!i||s)sec[pages[i]]=s?.title||s?.prompt||'';});
+  const go=n=>{if(n>cur){const miss=runner.qs.findIndex((q,i)=>pages[i]===cur&&q.required&&!hasAns(runner.answers[i]));if(miss>=0)return toast('Question '+(miss+1)+' is required');}runner.page=n;renderRunnerModal();$('modalOverlay').scrollTop=0;};
+  const submit=$('modalBox').querySelector('button[onclick="submitQuizRunner()"]'),bar=submit.parentElement;
+  bar.insertAdjacentHTML('beforebegin',`<div class="flex justify-between items-center">${cur?`<button id="pPrev" class="${B}">← Back</button>`:'<span></span>'}<span class="text-xs">Page ${cur+1} of ${p+1}</span>${cur<p?`<button id="pNext" class="${B}">Next →</button>`:'<span></span>'}</div>`);
+  bar.insertAdjacentHTML('beforebegin',`<div class="flex gap-2 overflow-x-auto">${sec.map((t,n)=>`<button class="${B} shrink-0" style="opacity:${n===cur?1:.5}" data-pg="${n}">${esc(t||'Section '+(n+1))}</button>`).join('')}</div>`);
+  submit.style.visibility=cur<p?'hidden':'';
+  if($('pPrev'))$('pPrev').onclick=()=>go(cur-1);
+  if($('pNext'))$('pNext').onclick=()=>go(cur+1);
+  $('modalBox').querySelectorAll('[data-pg]').forEach(b=>b.onclick=()=>{const n=+b.dataset.pg;if(n<=cur)go(n);else go(cur+1);});
+};
+// Full-page result with comparison (admin controlled)
+const res=showAttemptResultModal;
+window.showAttemptResultModal=id=>{inTest=false;res(id);
+  const box=$('modalBox');box.classList.remove('max-w-2xl','my-auto');box.classList.add('max-w-3xl','min-h-screen');
+  box.firstElementChild.classList.remove('max-h-[85vh]','overflow-y-auto');$('modalOverlay').scrollTop=0;
+  const a=db.attempts.find(x=>x.id===id),s=db.quizzes.find(q=>q.id===a.itemId)||{},admin=currentUser.role==='admin';
+  if(!admin&&(a.released===false||s.isQuiz===false||!(s.showRank||s.showOthers)))return;
+  const best={};db.attempts.filter(x=>x.itemId===a.itemId).forEach(x=>{if(!best[x.studentId]||x.percentage>best[x.studentId].percentage)best[x.studentId]=x;});
+  best[a.studentId]=a;
+  const all=Object.values(best).sort((x,y)=>y.percentage-x.percentage),rank=1+all.filter(x=>x.percentage>a.percentage).length;
+  const rows=all.map((x,i)=>{const me=x.studentId===a.studentId;return `<div class="flex justify-between text-sm p-2 rounded-lg ${me?'bg-[#E6F4EA] font-bold':''}"><span>${me?esc(x.studentName)+' (this result)':admin||s.showNames?esc(x.studentName):'Student '+(i+1)}</span><span>${x.obtainedMarks}/${x.totalMarks}</span></div>`;}).join('');
+  const html=`<div class="bg-white rounded-xl border p-4 space-y-2"><b>Comparison</b>${admin||s.showRank?`<p class="text-sm">Rank ${rank} of ${all.length}</p>`:''}${admin||s.showOthers?rows:''}</div>`;
+  const anchor=$('rcard')?.parentElement;
+  anchor?anchor.insertAdjacentHTML('afterend',html):box.firstElementChild.insertAdjacentHTML('beforeend',html);
+};
+const cq=renderAdminCreateQuiz;
+window.renderAdminCreateQuiz=el=>{cq(el);if(quizBuilderTab!=='settings')return;
+  el.insertAdjacentHTML('beforeend',`<div class="max-w-3xl mx-auto bg-white rounded-2xl border p-5 space-y-3 mb-24"><b class="text-sm">Result page: what students see</b>${gfSettingToggle('Show rank','Position among students','showRank')}${gfSettingToggle('Show other scores','Scores of other students','showOthers')}${gfSettingToggle('Show names','Off: names stay hidden','showNames')}</div>`);};
+})();
+</script>
 </body>
 </html>
