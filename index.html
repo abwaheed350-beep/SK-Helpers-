@@ -2026,7 +2026,7 @@ window.openSharedLink=async()=>{
     }
     if(!location.hash.startsWith('#quiz='))return;
     const q=clean(await unpack(location.hash.slice(6)));Object.assign(q,{shared:true,published:true});
-    const need=q.restrictEmails||q.collectEmail, google_=q.restrictEmails&&GOOGLE_CLIENT_ID;
+    const need=true, google_=q.restrictEmails&&GOOGLE_CLIENT_ID;
     openModal(`<div class="p-6 space-y-3 border-t-8 border-[#2A9D8F]"><h3 class="text-xl font-extrabold">${esc(q.title)}</h3><p class="text-sm whitespace-pre-line">${esc(q.description||'')}</p><input id="gName" placeholder="Your full name *" class="${T}"/>${need&&!google_?`<input id="gMail" type="email" placeholder="Your email *" class="${T}"/>`:''}<button id="gGo" class="${B} w-full">${google_?'Sign in with Google & start':'Start test'}</button></div>`);
     $('gGo').onclick=async()=>{
       const name=$('gName').value.trim();if(!name)return toast('Enter your name');
@@ -2196,7 +2196,7 @@ window.renderAdminManageQuizzes=el=>{mq0(el);el.insertAdjacentHTML('beforeend',`
 const $=i=>document.getElementById(i),B='px-4 py-2 rounded-xl bg-[#2A9D8F] text-white text-xs font-bold';
 const open=()=>!$('modalOverlay').classList.contains('hidden');
 // Phone back button
-const arm=()=>{if(history.state?.sk!==1)history.pushState({sk:1},'');};
+const arm=()=>history.pushState({sk:1},'');
 let trail=[],exitAt=0;
 const om=openModal;window.openModal=(...a)=>{om(...a);arm();};
 const nt=navTo;window.navTo=v=>{const from=activeView;nt(v);if(activeView!==from){trail.push(from);arm();}};
@@ -2210,8 +2210,7 @@ window.addEventListener('popstate',()=>{
       else if(Date.now()-exitAt<2500)closeModal();
       else{exitAt=Date.now();toast('Press back again to exit the test');}
     }else closeModal();
-    arm();
-  }else if(trail.length){nt(trail.pop());arm();}
+  }else if(trail.length){nt(trail.pop());}
   else history.back();
 });
 // One page per section
@@ -2255,6 +2254,59 @@ window.showAttemptResultModal=id=>{inTest=false;res(id);
 const cq=renderAdminCreateQuiz;
 window.renderAdminCreateQuiz=el=>{cq(el);if(quizBuilderTab!=='settings')return;
   el.insertAdjacentHTML('beforeend',`<div class="max-w-3xl mx-auto bg-white rounded-2xl border p-5 space-y-3 mb-24"><b class="text-sm">Result page: what students see</b>${gfSettingToggle('Show rank','Position among students','showRank')}${gfSettingToggle('Show other scores','Scores of other students','showOthers')}${gfSettingToggle('Show names','Off: names stay hidden','showNames')}</div>`);};
+})();
+</script>
+<script>
+(()=>{
+const $=i=>document.getElementById(i),I='rounded-xl border border-[#DCE5EA] px-3 py-2 text-xs w-full',B='px-4 py-2 rounded-xl bg-[#2A9D8F] text-white text-xs font-bold',C='bg-white rounded-2xl border p-5 space-y-3 mt-4';
+// Visible Back button on every popup
+let exitAt=0;const ov=$('modalOverlay');ov.style.paddingBottom='80px';
+ov.insertAdjacentHTML('beforeend',`<button id="skBack" style="position:fixed;left:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:60;background:#0F2937;color:#fff;padding:12px 20px;border-radius:99px;font-weight:700">← Back</button>`);
+$('skBack').onclick=()=>{
+  if(!$('gfq0'))return closeModal();
+  if(runner.page>0){runner.page--;renderRunnerModal();}
+  else if(Date.now()-exitAt<3000)closeModal();
+  else{exitAt=Date.now();toast('Tap Back again to exit the test');}
+};
+// Online results (Supabase)
+const okUrl=u=>/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(u||'');
+const api=(c,path,body)=>fetch(c.url+'/rest/v1/'+path,{method:'POST',headers:{apikey:c.anon,'Content-Type':'application/json',Prefer:'return=minimal'},body:JSON.stringify(body)});
+const flush=async()=>{for(const p of [...(db.pending||[])]){try{const r=await api(p.cloud,'sk_responses',p.row);if(r.ok||r.status===409){db.pending=db.pending.filter(x=>x.row.id!==p.row.id);saveDB();}else toast('Result not sent to teacher ('+r.status+')');}catch(e){toast('No internet: result will be sent when you reopen the link');}}};
+const sub=submitQuizRunner;
+window.submitQuizRunner=()=>{const set=runner.set,n=db.attempts.length,edit=runner.editId;sub();
+  const a=db.attempts.at(-1);if(!a||(db.attempts.length===n&&!edit))return;
+  a.email=currentUser.email||'';saveDB();
+  if(set.cloud&&okUrl(set.cloud.url)){(db.pending=db.pending||[]).push({cloud:set.cloud,row:{id:a.id,quiz_id:a.itemId,data:a}});saveDB();flush();}
+};
+window.addEventListener('load',flush);
+const share=shareQuiz;
+window.shareQuiz=(id,t)=>{const q=db.quizzes.find(x=>x.id===id);if(!t&&q&&db.cloud){q.cloud={url:db.cloud.url,anon:db.cloud.anon};saveDB();}share(id,t);if(!t&&!db.cloud)toast('Results setup is missing: see Manage Quizzes');};
+const safe=v=>typeof v==='string'?v.replace(/[<>]/g,''):Array.isArray(v)?v.map(safe):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).map(([k,x])=>[k,safe(x)])):v;
+window.loadResults=async()=>{const c=db.cloud;if(!c)return toast('Save the setup first');
+  try{const r=await api(c,'rpc/sk_get',{p_pass:c.pass});if(!r.ok)throw r.status;
+    let n=0;for(const raw of await r.json()){const a=safe(raw.data||raw);a.id=String(a.id).replace(/\W/g,'');a.itemId=String(a.itemId).replace(/\W/g,'');
+      for(const k of ['obtainedMarks','totalMarks','percentage','correctCount','incorrectCount','unansweredCount'])a[k]=Number(a[k])||0;
+      if(Array.isArray(a.details)&&!db.attempts.some(x=>x.id===a.id)){db.attempts.push(a);n++;}}
+    saveDB();toast(n+' new results loaded');renderView();
+  }catch(e){toast('Could not load results ('+(e.message||e)+')');}};
+window.saveCloud=()=>{const url=$('cUrl').value.trim().replace(/\/(rest\/v1)?\/?$/,''),anon=$('cKey').value.trim(),pass=$('cPass').value.trim();
+  if(!okUrl(url)||!anon||pass.length<12)return toast('Enter Project URL, anon key and a password of 12+ characters');
+  if(anon.startsWith('sb_secret'))return toast('Do not use the secret key');
+  db.cloud={url,anon,pass};saveDB();toast('Saved. Share a new link now.');renderView();};
+const sql=p=>`create table if not exists sk_responses(
+ id text primary key, quiz_id text, data jsonb, created_at timestamptz default now());
+alter table sk_responses enable row level security;
+create policy "students submit" on sk_responses for insert to anon, authenticated
+ with check (pg_column_size(data) < 200000);
+create or replace function sk_get(p_pass text) returns setof jsonb
+language sql security definer set search_path=public as
+$$ select data from sk_responses where p_pass = '${p.replace(/'/g,"''")}' order by created_at $$;`;
+const mq=renderAdminManageQuizzes;
+window.renderAdminManageQuizzes=el=>{mq(el);const c=db.cloud||{},ids=db.quizzes.map(q=>q.id),list=db.attempts.filter(a=>ids.includes(a.itemId)).reverse();
+  el.insertAdjacentHTML('afterbegin',`<div class="${C} mb-4"><b class="text-sm">Student results</b> <button class="${B}" onclick="loadResults()">⟳ Load results</button>
+  ${list.map(a=>`<div class="border rounded-xl p-3 text-sm"><b>${esc(a.studentName)}</b><div class="text-xs break-all">${esc(a.email||'No email')}</div><div class="text-xs">${esc(a.itemTitle)} • ${a.obtainedMarks}/${a.totalMarks}</div><button class="text-xs font-bold text-[#1E7A6E] underline" onclick="showAttemptResultModal('${a.id}')">View answers</button></div>`).join('')||'<p class="text-xs">No results yet.</p>'}
+  <details ${db.cloud?'':'open'}><summary class="text-sm font-bold">Online results setup</summary><div class="space-y-2 pt-2"><input id="cUrl" class="${I}" placeholder="Supabase Project URL" value="${esc(c.url||'')}"><input id="cKey" class="${I}" placeholder="anon / publishable key" value="${esc(c.anon||'')}"><input id="cPass" class="${I}" placeholder="Teacher password (12+ characters)" value="${esc(c.pass||'')}"><button class="${B}" onclick="saveCloud()">Save</button>
+  ${c.pass?`<p class="text-xs">Run this once in Supabase → SQL Editor:</p><textarea readonly rows="8" class="${I}">${esc(sql(c.pass))}</textarea>`:''}</div></details></div>`);};
 })();
 </script>
 </body>
