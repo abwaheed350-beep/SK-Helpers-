@@ -2270,7 +2270,7 @@ $('skBack').onclick=()=>{
 };
 // Online results (Supabase)
 const okUrl=u=>/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(u||'');
-const api=(c,path,body)=>fetch(c.url+'/rest/v1/'+path,{method:'POST',headers:{apikey:c.anon,'Content-Type':'application/json',Prefer:'return=minimal'},body:JSON.stringify(body)});
+const api=(c,path,body)=>fetch(c.url+'/rest/v1/'+path,{method:'POST',headers:{apikey:c.anon,...(c.token?{Authorization:'Bearer '+c.token}:{}),'Content-Type':'application/json',Prefer:'return=minimal'},body:JSON.stringify(body)});
 const flush=async()=>{for(const p of [...(db.pending||[])]){try{const r=await api(p.cloud,'sk_responses',p.row);if(r.ok||r.status===409){db.pending=db.pending.filter(x=>x.row.id!==p.row.id);saveDB();}else toast('Result not sent to teacher ('+r.status+')');}catch(e){toast('No internet: result will be sent when you reopen the link');}}};
 const sub=submitQuizRunner;
 window.submitQuizRunner=()=>{const set=runner.set,n=db.attempts.length,edit=runner.editId;sub();
@@ -2280,7 +2280,7 @@ window.submitQuizRunner=()=>{const set=runner.set,n=db.attempts.length,edit=runn
 };
 window.addEventListener('load',flush);
 const share=shareQuiz;
-window.shareQuiz=(id,t)=>{const q=db.quizzes.find(x=>x.id===id);if(!t&&q&&db.cloud){q.cloud={url:db.cloud.url,anon:db.cloud.anon};saveDB();}share(id,t);if(!t&&!db.cloud)toast('Results setup is missing: see Manage Quizzes');};
+window.shareQuiz=(id,t)=>{const q=db.quizzes.find(x=>x.id===id);if(!t&&q&&db.cloud){q.cloud={url:db.cloud.url,anon:db.cloud.anon,verify:!!db.verify};saveDB();}share(id,t);if(!t&&!db.cloud)toast('Results setup is missing: see Manage Quizzes');};
 const safe=v=>typeof v==='string'?v.replace(/[<>]/g,''):Array.isArray(v)?v.map(safe):v&&typeof v==='object'?Object.fromEntries(Object.entries(v).map(([k,x])=>[k,safe(x)])):v;
 window.loadResults=async()=>{const c=db.cloud;if(!c)return toast('Save the setup first');
   try{const r=await api(c,'rpc/sk_get',{p_pass:c.pass});if(!r.ok)throw r.status;
@@ -2307,6 +2307,53 @@ window.renderAdminManageQuizzes=el=>{mq(el);const c=db.cloud||{},ids=db.quizzes.
   ${list.map(a=>`<div class="border rounded-xl p-3 text-sm"><b>${esc(a.studentName)}</b><div class="text-xs break-all">${esc(a.email||'No email')}</div><div class="text-xs">${esc(a.itemTitle)} • ${a.obtainedMarks}/${a.totalMarks}</div><button class="text-xs font-bold text-[#1E7A6E] underline" onclick="showAttemptResultModal('${a.id}')">View answers</button></div>`).join('')||'<p class="text-xs">No results yet.</p>'}
   <details ${db.cloud?'':'open'}><summary class="text-sm font-bold">Online results setup</summary><div class="space-y-2 pt-2"><input id="cUrl" class="${I}" placeholder="Supabase Project URL" value="${esc(c.url||'')}"><input id="cKey" class="${I}" placeholder="anon / publishable key" value="${esc(c.anon||'')}"><input id="cPass" class="${I}" placeholder="Teacher password (12+ characters)" value="${esc(c.pass||'')}"><button class="${B}" onclick="saveCloud()">Save</button>
   ${c.pass?`<p class="text-xs">Run this once in Supabase → SQL Editor:</p><textarea readonly rows="8" class="${I}">${esc(sql(c.pass))}</textarea>`:''}</div></details></div>`);};
+})();
+</script>
+<script>
+(()=>{
+const $=i=>document.getElementById(i),KEY='sk_auth';
+const read=()=>{try{return JSON.parse(localStorage.getItem(KEY))}catch(e){return null}};
+const exp=t=>{try{return JSON.parse(atob(t.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))).exp*1000}catch(e){return 0}};
+const prev=window.openSharedLink;
+window.removeEventListener('load',prev);window.removeEventListener('hashchange',prev);
+const openVerified=async()=>{
+  try{
+    let back=null;try{back=JSON.parse(localStorage.getItem('sk_return'))}catch(e){}
+    if(back&&/^#(access_token|error)=/.test(location.hash)){
+      const p=new URLSearchParams(location.hash.slice(1)),token=p.get('access_token');
+      history.replaceState(history.state,'',location.pathname+location.search+back.hash);
+      if(token){const r=await fetch(back.url+'/auth/v1/user',{headers:{apikey:back.anon,Authorization:'Bearer '+token}});
+        const u=await r.json();if(!r.ok||!u.email)throw 0;
+        localStorage.setItem(KEY,JSON.stringify({url:back.url,token,email:u.email.toLowerCase(),name:u.user_metadata?.full_name||''}));
+        (db.pending||[]).forEach(x=>{if(x.cloud.token&&x.row.data.email===u.email.toLowerCase())x.cloud.token=token;});saveDB();
+      }else toast('Google sign-in was cancelled');
+      localStorage.removeItem('sk_return');
+    }
+    if(!location.hash.startsWith('#quiz='))return prev();
+    const bytes=Uint8Array.from(atob(location.hash.slice(6).replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+    const q=JSON.parse(new TextDecoder().decode(await pipe(bytes,DecompressionStream))),c=q.cloud;
+    if(!c?.verify||!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(c.url))return prev();
+    const s=read(),need=Math.min((Number(q.durationMin)||0)*60+120,3300)*1000;
+    if(s&&s.url===c.url&&exp(s.token)-Date.now()>need){
+      await prev();const m=$('gMail');if(m){m.value=s.email;m.readOnly=true;$('gName').value=s.name;}return;
+    }
+    openModal(`<div class="p-6 space-y-3 border-t-8 border-[#2A9D8F]"><h3 class="text-xl font-extrabold">${esc(q.title)}</h3><p class="text-sm">Sign in to record your verified email.</p><button id="gSign" class="px-4 py-3 rounded-xl bg-[#2A9D8F] text-white font-bold w-full">Sign in with Google</button></div>`);
+    $('gSign').onclick=()=>{localStorage.setItem('sk_return',JSON.stringify({hash:location.hash,url:c.url,anon:c.anon}));
+      location.href=c.url+'/auth/v1/authorize?provider=google&prompt=select_account&redirect_to='+encodeURIComponent(location.origin+location.pathname);};
+  }catch(e){toast('Sign-in failed. Open the link again in Chrome.');}
+};
+window.openSharedLink=openVerified;
+window.addEventListener('load',openVerified);window.addEventListener('hashchange',openVerified);
+const sub=submitQuizRunner;
+window.submitQuizRunner=()=>{const set=runner.set,s=read();if(set.cloud?.verify&&s)set.cloud={...set.cloud,token:s.token};sub();};
+const mq=renderAdminManageQuizzes;
+window.renderAdminManageQuizzes=el=>{mq(el);
+  el.insertAdjacentHTML('afterbegin',`<div class="bg-white rounded-2xl border p-5 mb-4 space-y-2"><label class="flex gap-2 text-sm font-bold"><input type="checkbox" id="vOn" ${db.verify?'checked':''}> Collect verified emails (Google sign-in)</label><p class="text-xs">Run this SQL once in Supabase, after the first setup SQL:</p><textarea readonly rows="7" class="w-full border rounded-xl p-2 text-xs">drop policy if exists "students submit" on sk_responses;
+drop policy if exists "verified submit" on sk_responses;
+create policy "verified submit" on sk_responses for insert to authenticated
+ with check (lower(data->>'email') = lower(auth.jwt()->>'email')
+ and pg_column_size(data) < 200000);</textarea></div>`);
+  $('vOn').onchange=e=>{db.verify=e.target.checked;saveDB();toast('Saved. Share a new link.');};};
 })();
 </script>
 </body>
